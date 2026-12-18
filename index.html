@@ -29,9 +29,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
       padding: 8px 12px;
-      background: rgba(0, 0, 0, 0.55);
-      font-size: 14px;
+      background: rgba(0, 0, 0, 0.65);
+      font-size: 13px;
       z-index: 5;
     }
     .screen {
@@ -40,6 +42,7 @@
       display: none;
       width: 100%;
       height: 100%;
+      min-height: 0;
     }
     .screen.active { display: flex; }
     #menu-screen {
@@ -56,9 +59,9 @@
       border: 2px solid #f4c430;
       background: #2c1e16;
       color: #fff3d6;
-      padding: 12px 22px;
+      padding: 11px 18px;
       border-radius: 10px;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -69,7 +72,7 @@
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
-      max-width: 520px;
+      max-width: 540px;
     }
     #boss-list.open { display: flex; }
     .boss-chip {
@@ -99,28 +102,43 @@
       width: 58px;
       height: 58px;
       border-radius: 50%;
-      border: 2px solid rgba(255, 209, 102, 0.8);
-      background: rgba(26, 20, 16, 0.72);
+      border: 2px solid rgba(255, 209, 102, 0.85);
+      background: rgba(26, 20, 16, 0.78);
       color: #fff3d6;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 13px;
     }
     .tbtn:active { background: #f4c430; color: #1a1410; }
     #exit-btn {
       position: absolute;
-      top: 48px;
+      top: 10px;
       right: 12px;
       z-index: 7;
       padding: 6px 12px;
       font-size: 13px;
     }
+    #end-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(16, 11, 8, 0.78);
+      z-index: 8;
+      text-align: center;
+      padding: 20px;
+    }
+    #end-overlay.show { display: flex; }
+    #end-title { margin: 0; font-size: clamp(28px, 6vw, 44px); color: #f4c430; }
   </style>
 </head>
 <body>
   <div id="app">
     <div id="hud">
       <span id="hud-boss">Jefe: -</span>
-      <span id="hud-hp">HP: 100 | Jefe: 100</span>
+      <span id="hud-hp">HP: 100 | Jefe: 0/100</span>
       <button id="fs-btn" class="btn" type="button" style="padding:6px 10px;font-size:12px;">Pantalla completa</button>
     </div>
 
@@ -137,6 +155,13 @@
     <section id="game-screen" class="screen">
       <canvas id="game-canvas"></canvas>
       <button id="exit-btn" class="btn" type="button">Menú</button>
+      <div id="end-overlay">
+        <h2 id="end-title">¡VICTORIA!</h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+          <button id="retry-btn" class="btn primary" type="button">Reintentar</button>
+          <button id="end-menu-btn" class="btn" type="button">Menú</button>
+        </div>
+      </div>
       <div id="touch-controls">
         <div class="pad">
           <button id="btn-left" class="tbtn" type="button">◀</button>
@@ -153,16 +178,19 @@
   <script>
     (() => {
       const BOSSES = [
-        { name: "Taza Furiosa", hp: 100, color: "#e0533c" },
-        { name: "Botella Locura", hp: 120, color: "#4ea8de" },
-        { name: "Reloj de Arena", hp: 140, color: "#f4c430" },
-        { name: "Gato Fantasma", hp: 160, color: "#9b5de5" },
-        { name: "Rey del Circo", hp: 200, color: "#ff7b00" }
+        { name: "Taza Furiosa", hp: 360, color: "#e0533c", shape: "mug" },
+        { name: "Botella Locura", hp: 420, color: "#4ea8de", shape: "bottle" },
+        { name: "Reloj de Arena", hp: 480, color: "#f4c430", shape: "clock" },
+        { name: "Gato Fantasma", hp: 540, color: "#9b5de5", shape: "cat" },
+        { name: "Rey del Circo", hp: 650, color: "#ff7b00", shape: "hat" }
       ];
 
       let selectedBoss = 0;
       let running = false;
       let rafId = 0;
+      let shootCooldown = 0;
+      let enemyCooldown = 0;
+      let invulnFrames = 0;
 
       const menuScreen = document.getElementById("menu-screen");
       const gameScreen = document.getElementById("game-screen");
@@ -170,6 +198,10 @@
       const bossesBtn = document.getElementById("bosses-btn");
       const playBtn = document.getElementById("play-btn");
       const exitBtn = document.getElementById("exit-btn");
+      const retryBtn = document.getElementById("retry-btn");
+      const endMenuBtn = document.getElementById("end-menu-btn");
+      const endOverlay = document.getElementById("end-overlay");
+      const endTitle = document.getElementById("end-title");
       const fsBtn = document.getElementById("fs-btn");
       const hudBoss = document.getElementById("hud-boss");
       const hudHp = document.getElementById("hud-hp");
@@ -177,9 +209,15 @@
       const ctx = canvas.getContext("2d");
 
       const input = { left: false, right: false, shoot: false };
-      const player = { x: 80, y: 0, vy: 0, jumps: 0, hp: 100, w: 34, h: 34 };
-      const boss = { x: 0, y: 0, vy: 2.2, hp: 100, maxHp: 100, w: 64, h: 64, color: "#e0533c" };
+      const player = { x: 60, y: 0, vy: 0, jumps: 0, hp: 100, w: 38, h: 38 };
+      const boss = { x: 0, y: 0, vy: 2.1, hp: 360, maxHp: 360, w: 72, h: 72, color: "#e0533c", shape: "mug" };
       let bullets = [];
+      let enemyBullets = [];
+
+      function getGroundY() {
+        const isPortrait = canvas.height > canvas.width;
+        return canvas.height - (isPortrait ? 104 : 62);
+      }
 
       function renderBosses() {
         bossList.innerHTML = "";
@@ -201,31 +239,39 @@
         const rect = gameScreen.getBoundingClientRect();
         canvas.width = Math.max(320, Math.floor(rect.width));
         canvas.height = Math.max(240, Math.floor(rect.height));
-        const ground = canvas.height - 48;
+        const ground = getGroundY();
         player.y = Math.min(player.y || ground - player.h, ground - player.h);
-        boss.x = canvas.width - 110;
-        boss.y = Math.min(boss.y || ground - boss.h, ground - boss.h);
+        boss.x = Math.max(player.x + 110, canvas.width - boss.w - 28);
+        boss.y = Math.min(Math.max(24, boss.y || ground - boss.h), ground - boss.h);
       }
 
       function startFight() {
         const cfg = BOSSES[selectedBoss];
+        endOverlay.classList.remove("show");
         menuScreen.classList.remove("active");
         gameScreen.classList.add("active");
         resizeCanvas();
 
-        const ground = canvas.height - 48;
-        player.x = 70;
+        const ground = getGroundY();
+        player.x = 40;
         player.y = ground - player.h;
         player.vy = 0;
         player.jumps = 0;
         player.hp = 100;
 
-        boss.x = canvas.width - 110;
+        boss.x = Math.max(player.x + 110, canvas.width - boss.w - 28);
         boss.y = ground - boss.h;
+        boss.vy = 2.1;
         boss.hp = cfg.hp;
         boss.maxHp = cfg.hp;
         boss.color = cfg.color;
+        boss.shape = cfg.shape;
+
         bullets = [];
+        enemyBullets = [];
+        shootCooldown = 0;
+        enemyCooldown = 45;
+        invulnFrames = 0;
 
         hudBoss.textContent = "Jefe: " + cfg.name;
         running = true;
@@ -236,28 +282,150 @@
       function backToMenu() {
         running = false;
         cancelAnimationFrame(rafId);
+        endOverlay.classList.remove("show");
         gameScreen.classList.remove("active");
         menuScreen.classList.add("active");
       }
 
+      function finishFight(won) {
+        running = false;
+        cancelAnimationFrame(rafId);
+        endTitle.textContent = won ? "¡VICTORIA!" : "DERROTA";
+        endOverlay.classList.add("show");
+      }
+
       function jump() {
+        if (!running) return;
         if (player.jumps < 2) {
-          player.vy = -12;
+          player.vy = -12.5;
           player.jumps += 1;
         }
       }
 
       function fireBullet() {
-        bullets.push({ x: player.x + player.w, y: player.y + player.h / 2, vx: 9 });
+        bullets.push({ x: player.x + player.w + 4, y: player.y + player.h * 0.55, vx: 10 });
+      }
+
+      function fireEnemyBullet() {
+        const targetY = player.y + player.h * 0.5;
+        const dy = (targetY - (boss.y + boss.h * 0.5)) * 0.02;
+        enemyBullets.push({
+          x: boss.x - 8,
+          y: boss.y + boss.h * 0.5,
+          vx: -5.2,
+          vy: Math.max(-2.5, Math.min(2.5, dy))
+        });
+      }
+
+      function drawPlayer(ground) {
+        const cx = player.x + player.w / 2;
+        const cy = player.y + player.h / 2;
+        const r = player.w / 2;
+
+        ctx.save();
+        if (invulnFrames > 0 && Math.floor(invulnFrames / 4) % 2 === 0) {
+          ctx.globalAlpha = 0.45;
+        }
+        ctx.fillStyle = "#ffd166";
+        ctx.strokeStyle = "#1a1410";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e0533c";
+        ctx.beginPath();
+        ctx.arc(cx + 5, cy - 10, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#1a1410";
+        ctx.beginPath();
+        ctx.arc(cx + 7, cy - 2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fff3d6";
+        ctx.beginPath();
+        ctx.arc(player.x + player.w + 2, player.y + player.h * 0.58, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        const shadowScale = Math.max(0.35, 1 - (ground - (player.y + player.h)) / 180);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath();
+        ctx.ellipse(cx, ground + 6, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawBoss() {
+        const cx = boss.x + boss.w / 2;
+        const cy = boss.y + boss.h / 2;
+
+        ctx.save();
+        ctx.fillStyle = boss.color;
+        ctx.strokeStyle = "#1a1410";
+        ctx.lineWidth = 3.5;
+
+        if (boss.shape === "bottle") {
+          ctx.beginPath();
+          ctx.roundRect(boss.x + 12, boss.y + 8, boss.w - 24, boss.h - 8, 18);
+          ctx.fill();
+          ctx.stroke();
+        } else if (boss.shape === "clock") {
+          ctx.beginPath();
+          ctx.arc(cx, cy, boss.w * 0.46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, boss.w * 0.48, boss.h * 0.44, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        if (boss.shape === "cat") {
+          ctx.beginPath();
+          ctx.moveTo(boss.x + 14, boss.y + 22);
+          ctx.lineTo(boss.x + 22, boss.y - 4);
+          ctx.lineTo(boss.x + 34, boss.y + 14);
+          ctx.moveTo(boss.x + boss.w - 14, boss.y + 22);
+          ctx.lineTo(boss.x + boss.w - 22, boss.y - 4);
+          ctx.lineTo(boss.x + boss.w - 34, boss.y + 14);
+          ctx.fill();
+          ctx.stroke();
+        } else if (boss.shape === "hat") {
+          ctx.fillStyle = "#1a1410";
+          ctx.fillRect(boss.x + 10, boss.y - 8, boss.w - 20, 14);
+        }
+
+        ctx.fillStyle = "#fff3d6";
+        ctx.beginPath();
+        ctx.arc(cx - 12, cy - 4, 8, 0, Math.PI * 2);
+        ctx.arc(cx + 10, cy - 4, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#1a1410";
+        ctx.beginPath();
+        ctx.arc(cx - 15, cy - 4, 3.5, 0, Math.PI * 2);
+        ctx.arc(cx + 7, cy - 4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx - 2, cy + 14, 9, 0, Math.PI);
+        ctx.stroke();
+        ctx.restore();
       }
 
       function loop() {
         if (!running) return;
-        const ground = canvas.height - 48;
+        const ground = getGroundY();
 
-        if (input.left) player.x -= 5;
-        if (input.right) player.x += 5;
-        player.x = Math.max(12, Math.min(canvas.width - player.w - 12, player.x));
+        if (input.left) player.x -= 5.2;
+        if (input.right) player.x += 5.2;
+        player.x = Math.max(10, Math.min(canvas.width - player.w - 10, player.x));
 
         player.vy += 0.65;
         player.y += player.vy;
@@ -268,44 +436,88 @@
         }
 
         boss.y += boss.vy;
-        if (boss.y <= 24 || boss.y >= ground - boss.h) boss.vy *= -1;
+        if (boss.y <= 18 || boss.y >= ground - boss.h) boss.vy *= -1;
 
-        if (input.shoot && Math.random() < 0.35) fireBullet();
+        if (shootCooldown > 0) shootCooldown -= 1;
+        if (input.shoot && shootCooldown === 0) {
+          fireBullet();
+          shootCooldown = 10;
+        }
+
+        if (enemyCooldown > 0) enemyCooldown -= 1;
+        else {
+          fireEnemyBullet();
+          enemyCooldown = 70;
+        }
+
+        if (invulnFrames > 0) invulnFrames -= 1;
 
         bullets = bullets.filter((bul) => {
           bul.x += bul.vx;
           const hit =
-            bul.x > boss.x &&
-            bul.x < boss.x + boss.w &&
-            bul.y > boss.y &&
-            bul.y < boss.y + boss.h;
+            bul.x + 6 > boss.x &&
+            bul.x - 6 < boss.x + boss.w &&
+            bul.y + 6 > boss.y &&
+            bul.y - 6 < boss.y + boss.h;
           if (hit) {
-            boss.hp = Math.max(0, boss.hp - 4);
+            boss.hp = Math.max(0, boss.hp - 12);
             return false;
           }
-          return bul.x < canvas.width + 20;
+          return bul.x < canvas.width + 24;
+        });
+
+        enemyBullets = enemyBullets.filter((eb) => {
+          eb.x += eb.vx;
+          eb.y += eb.vy;
+          const hit =
+            invulnFrames === 0 &&
+            eb.x + 7 > player.x &&
+            eb.x - 7 < player.x + player.w &&
+            eb.y + 7 > player.y &&
+            eb.y - 7 < player.y + player.h;
+          if (hit) {
+            player.hp = Math.max(0, player.hp - 20);
+            invulnFrames = 45;
+            return false;
+          }
+          return eb.x > -24 && eb.y > -24 && eb.y < canvas.height + 24;
         });
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "#3d2b1f";
         ctx.fillRect(0, ground, canvas.width, canvas.height - ground);
+        ctx.fillStyle = "#f4c430";
+        ctx.fillRect(0, ground, canvas.width, 4);
 
-        ctx.fillStyle = "#ffd166";
-        ctx.fillRect(player.x, player.y, player.w, player.h);
+        drawPlayer(ground);
+        drawBoss();
 
-        ctx.fillStyle = boss.color;
-        ctx.fillRect(boss.x, boss.y, boss.w, boss.h);
+        ctx.fillStyle = "#fff3d6";
+        ctx.strokeStyle = "#1a1410";
+        ctx.lineWidth = 2;
+        bullets.forEach((bul) => {
+          ctx.beginPath();
+          ctx.arc(bul.x, bul.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
 
-        ctx.fillStyle = "#fff";
-        bullets.forEach((bul) => ctx.fillRect(bul.x, bul.y - 3, 12, 6));
+        ctx.fillStyle = "#ff4d6d";
+        enemyBullets.forEach((eb) => {
+          ctx.beginPath();
+          ctx.arc(eb.x, eb.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
 
         hudHp.textContent = `HP: ${player.hp} | Jefe: ${boss.hp}/${boss.maxHp}`;
 
         if (boss.hp <= 0) {
-          ctx.fillStyle = "#f4c430";
-          ctx.font = "bold 28px system-ui";
-          ctx.fillText("¡VICTORIA!", canvas.width / 2 - 75, canvas.height / 2);
-          running = false;
+          finishFight(true);
+          return;
+        }
+        if (player.hp <= 0) {
+          finishFight(false);
           return;
         }
 
@@ -325,6 +537,8 @@
       bossesBtn.addEventListener("click", () => bossList.classList.toggle("open"));
       playBtn.addEventListener("click", startFight);
       exitBtn.addEventListener("click", backToMenu);
+      retryBtn.addEventListener("click", startFight);
+      endMenuBtn.addEventListener("click", backToMenu);
       fsBtn.addEventListener("click", async () => {
         try {
           if (!document.fullscreenElement) {
