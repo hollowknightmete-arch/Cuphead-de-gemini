@@ -7,91 +7,345 @@
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#f4c430" />
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #1a1410; color: #fdf5e6; font-family: "Trebuchet MS", Georgia, serif;
-      overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #1a1410;
+      color: #fff3d6;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
     }
-    #top-bar {
-      position: fixed; top: 8px; left: 8px; right: 8px; z-index: 20;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
     }
-    .hud-pill {
-      pointer-events: auto; background: rgba(26, 20, 16, 0.88); border: 2px solid #f4c430;
-      border-radius: 999px; padding: 6px 12px; font-size: 13px; display: flex; align-items: center; gap: 8px;
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.55);
+      font-size: 14px;
+      z-index: 5;
     }
-    button {
-      background: #f4c430; color: #1a1410; border: 2px solid #1a1410; border-radius: 8px;
-      padding: 6px 12px; font-weight: 700; cursor: pointer;
+    .screen {
+      position: relative;
+      flex: 1;
+      display: none;
+      width: 100%;
+      height: 100%;
     }
-    button:active { transform: scale(0.96); }
-    #game-wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
-    canvas {
-      width: 100%; height: 100%; max-width: 1100px; max-height: 620px;
-      background: #f7e7c6; border: 4px solid #1a1410; box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    .screen.active { display: flex; }
+    #menu-screen {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 20px;
+      text-align: center;
+      background: radial-gradient(circle at top, #3b281c, #1a1410 70%);
     }
-    #menu-overlay {
-      position: fixed; inset: 0; z-index: 15; background: rgba(26, 20, 16, 0.94);
-      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 14px;
+    h1 { margin: 0; font-size: clamp(24px, 5vw, 40px); color: #f4c430; }
+    .btn {
+      border: 2px solid #f4c430;
+      background: #2c1e16;
+      color: #fff3d6;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
     }
-    h1 { margin: 0; color: #f4c430; text-shadow: 3px 3px 0 #1a1410; font-size: clamp(26px, 5vw, 44px); text-align: center; }
-    .boss-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px; width: 100%; max-width: 780px;
+    .btn:active { transform: scale(0.97); background: #f4c430; color: #1a1410; }
+    .btn.primary { background: #e0533c; border-color: #ffd166; color: #fff; }
+    #boss-list {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      max-width: 520px;
     }
-    .boss-card {
-      background: #2b211a; border: 2px solid #f4c430; border-radius: 12px; padding: 12px;
-      text-align: center; cursor: pointer; transition: transform 0.12s;
+    #boss-list.open { display: flex; }
+    .boss-chip {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #ffd166;
+      background: #3a271d;
+      color: #fff3d6;
+      cursor: pointer;
     }
-    .boss-card.selected { background: #f4c430; color: #1a1410; transform: translateY(-2px); }
-    .touch-controls {
-      position: fixed; bottom: 14px; left: 14px; right: 14px; z-index: 20;
-      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
+    .boss-chip.selected { background: #f4c430; color: #1a1410; font-weight: 700; }
+    #game-screen { flex-direction: column; }
+    #game-canvas { width: 100%; height: 100%; display: block; background: #261b14; }
+    #touch-controls {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 14px;
+      pointer-events: none;
+      z-index: 6;
     }
-    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
-    .pad-btn {
-      width: 64px; height: 64px; border-radius: 50%; font-size: 18px;
-      background: rgba(244, 196, 48, 0.88); border: 3px solid #1a1410; color: #1a1410;
+    .pad { display: flex; gap: 10px; pointer-events: auto; }
+    .tbtn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 209, 102, 0.8);
+      background: rgba(26, 20, 16, 0.72);
+      color: #fff3d6;
+      font-weight: 800;
+      font-size: 15px;
     }
-    .pad-btn.shoot { background: rgba(229, 75, 75, 0.92); color: #fff; }
+    .tbtn:active { background: #f4c430; color: #1a1410; }
+    #exit-btn {
+      position: absolute;
+      top: 48px;
+      right: 12px;
+      z-index: 7;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
-  <div id="top-bar">
-    <div class="hud-pill" id="hud-hp">HP: 5 | Jefe: -</div>
-    <div class="hud-pill">
-      <button id="btn-menu">Jefes</button>
-      <button id="btn-fullscreen">Pantalla completa</button>
+  <div id="app">
+    <div id="hud">
+      <span id="hud-boss">Jefe: -</span>
+      <span id="hud-hp">HP: 100 | Jefe: 100</span>
+      <button id="fs-btn" class="btn" type="button" style="padding:6px 10px;font-size:12px;">Pantalla completa</button>
     </div>
-  </div>
 
-  <div id="game-wrap">
-    <canvas id="game" width="1000" height="560"></canvas>
-  </div>
+    <section id="menu-screen" class="screen active">
+      <h1>DUELO DE LOS 30</h1>
+      <p style="margin:0;opacity:.85;">Simulación de jefes estilo cartoon con doble salto</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+        <button id="bosses-btn" class="btn" type="button">Jefes</button>
+        <button id="play-btn" class="btn primary" type="button">¡A pelear!</button>
+      </div>
+      <div id="boss-list"></div>
+    </section>
 
-  <div class="touch-controls">
-    <div class="touch-group">
-      <button class="pad-btn" id="btn-left">◀</button>
-      <button class="pad-btn" id="btn-right">▶</button>
-    </div>
-    <div class="touch-group">
-      <button class="pad-btn" id="btn-jump">⤒</button>
-      <button class="pad-btn shoot" id="btn-shoot">●</button>
-    </div>
-  </div>
-
-  <div id="menu-overlay">
-    <h1>DUELO DE LOS 30</h1>
-    <div>Elige tu jefe (1850 HP)</div>
-    <div class="boss-grid" id="boss-grid"></div>
-    <button id="btn-start" style="font-size:18px; padding:10px 26px;">¡A pelear!</button>
+    <section id="game-screen" class="screen">
+      <canvas id="game-canvas"></canvas>
+      <button id="exit-btn" class="btn" type="button">Menú</button>
+      <div id="touch-controls">
+        <div class="pad">
+          <button id="btn-left" class="tbtn" type="button">◀</button>
+          <button id="btn-right" class="tbtn" type="button">▶</button>
+        </div>
+        <div class="pad">
+          <button id="btn-jump" class="tbtn" type="button">SALTO</button>
+          <button id="btn-shoot" class="tbtn" type="button">DISPARO</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
-    const BOSSES = [
-      { id: "zanahoria", name: "Rey Zanahoria", color: "#ff7a1a", hp: 1850, speed: 1.6 },
-      { id: "cebolla", name: "Cebolla Llorona", color: "#d8b4e2", hp: 1850, speed: 1.2 },
-      { id: "tomate", name: "Tomate Explosivo", color: "#e63946", hp: 1850, speed: 2.1 },
-      { id: "dado", name: "Rey Dado", color: "#f8f9fa", hp: 1850, speed: 1.5 },
-      { id: "diablo", name: "Rey Diablo", color: "#9b11
+    (() => {
+      const BOSSES = [
+        { name: "Taza Furiosa", hp: 100, color: "#e0533c" },
+        { name: "Botella Locura", hp: 120, color: "#4ea8de" },
+        { name: "Reloj de Arena", hp: 140, color: "#f4c430" },
+        { name: "Gato Fantasma", hp: 160, color: "#9b5de5" },
+        { name: "Rey del Circo", hp: 200, color: "#ff7b00" }
+      ];
+
+      let selectedBoss = 0;
+      let running = false;
+      let rafId = 0;
+
+      const menuScreen = document.getElementById("menu-screen");
+      const gameScreen = document.getElementById("game-screen");
+      const bossList = document.getElementById("boss-list");
+      const bossesBtn = document.getElementById("bosses-btn");
+      const playBtn = document.getElementById("play-btn");
+      const exitBtn = document.getElementById("exit-btn");
+      const fsBtn = document.getElementById("fs-btn");
+      const hudBoss = document.getElementById("hud-boss");
+      const hudHp = document.getElementById("hud-hp");
+      const canvas = document.getElementById("game-canvas");
+      const ctx = canvas.getContext("2d");
+
+      const input = { left: false, right: false, shoot: false };
+      const player = { x: 80, y: 0, vy: 0, jumps: 0, hp: 100, w: 34, h: 34 };
+      const boss = { x: 0, y: 0, vy: 2.2, hp: 100, maxHp: 100, w: 64, h: 64, color: "#e0533c" };
+      let bullets = [];
+
+      function renderBosses() {
+        bossList.innerHTML = "";
+        BOSSES.forEach((b, idx) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "boss-chip" + (idx === selectedBoss ? " selected" : "");
+          chip.textContent = b.name;
+          chip.addEventListener("click", () => {
+            selectedBoss = idx;
+            hudBoss.textContent = "Jefe: " + b.name;
+            renderBosses();
+          });
+          bossList.appendChild(chip);
+        });
+      }
+
+      function resizeCanvas() {
+        const rect = gameScreen.getBoundingClientRect();
+        canvas.width = Math.max(320, Math.floor(rect.width));
+        canvas.height = Math.max(240, Math.floor(rect.height));
+        const ground = canvas.height - 48;
+        player.y = Math.min(player.y || ground - player.h, ground - player.h);
+        boss.x = canvas.width - 110;
+        boss.y = Math.min(boss.y || ground - boss.h, ground - boss.h);
+      }
+
+      function startFight() {
+        const cfg = BOSSES[selectedBoss];
+        menuScreen.classList.remove("active");
+        gameScreen.classList.add("active");
+        resizeCanvas();
+
+        const ground = canvas.height - 48;
+        player.x = 70;
+        player.y = ground - player.h;
+        player.vy = 0;
+        player.jumps = 0;
+        player.hp = 100;
+
+        boss.x = canvas.width - 110;
+        boss.y = ground - boss.h;
+        boss.hp = cfg.hp;
+        boss.maxHp = cfg.hp;
+        boss.color = cfg.color;
+        bullets = [];
+
+        hudBoss.textContent = "Jefe: " + cfg.name;
+        running = true;
+        cancelAnimationFrame(rafId);
+        loop();
+      }
+
+      function backToMenu() {
+        running = false;
+        cancelAnimationFrame(rafId);
+        gameScreen.classList.remove("active");
+        menuScreen.classList.add("active");
+      }
+
+      function jump() {
+        if (player.jumps < 2) {
+          player.vy = -12;
+          player.jumps += 1;
+        }
+      }
+
+      function fireBullet() {
+        bullets.push({ x: player.x + player.w, y: player.y + player.h / 2, vx: 9 });
+      }
+
+      function loop() {
+        if (!running) return;
+        const ground = canvas.height - 48;
+
+        if (input.left) player.x -= 5;
+        if (input.right) player.x += 5;
+        player.x = Math.max(12, Math.min(canvas.width - player.w - 12, player.x));
+
+        player.vy += 0.65;
+        player.y += player.vy;
+        if (player.y >= ground - player.h) {
+          player.y = ground - player.h;
+          player.vy = 0;
+          player.jumps = 0;
+        }
+
+        boss.y += boss.vy;
+        if (boss.y <= 24 || boss.y >= ground - boss.h) boss.vy *= -1;
+
+        if (input.shoot && Math.random() < 0.35) fireBullet();
+
+        bullets = bullets.filter((bul) => {
+          bul.x += bul.vx;
+          const hit =
+            bul.x > boss.x &&
+            bul.x < boss.x + boss.w &&
+            bul.y > boss.y &&
+            bul.y < boss.y + boss.h;
+          if (hit) {
+            boss.hp = Math.max(0, boss.hp - 4);
+            return false;
+          }
+          return bul.x < canvas.width + 20;
+        });
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#3d2b1f";
+        ctx.fillRect(0, ground, canvas.width, canvas.height - ground);
+
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(player.x, player.y, player.w, player.h);
+
+        ctx.fillStyle = boss.color;
+        ctx.fillRect(boss.x, boss.y, boss.w, boss.h);
+
+        ctx.fillStyle = "#fff";
+        bullets.forEach((bul) => ctx.fillRect(bul.x, bul.y - 3, 12, 6));
+
+        hudHp.textContent = `HP: ${player.hp} | Jefe: ${boss.hp}/${boss.maxHp}`;
+
+        if (boss.hp <= 0) {
+          ctx.fillStyle = "#f4c430";
+          ctx.font = "bold 28px system-ui";
+          ctx.fillText("¡VICTORIA!", canvas.width / 2 - 75, canvas.height / 2);
+          running = false;
+          return;
+        }
+
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function bindHold(id, key) {
+        const el = document.getElementById(id);
+        const on = (e) => { e.preventDefault(); input[key] = true; };
+        const off = (e) => { e.preventDefault(); input[key] = false; };
+        el.addEventListener("pointerdown", on);
+        el.addEventListener("pointerup", off);
+        el.addEventListener("pointercancel", off);
+        el.addEventListener("pointerleave", off);
+      }
+
+      bossesBtn.addEventListener("click", () => bossList.classList.toggle("open"));
+      playBtn.addEventListener("click", startFight);
+      exitBtn.addEventListener("click", backToMenu);
+      fsBtn.addEventListener("click", async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+      });
+
+      bindHold("btn-left", "left");
+      bindHold("btn-right", "right");
+      bindHold("btn-shoot", "shoot");
+      document.getElementById("btn-jump").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        jump();
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+      renderBosses();
+    })();
+  </script>
+</body>
+</html>
