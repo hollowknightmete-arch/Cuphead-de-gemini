@@ -1,0 +1,12 @@
+{
+  "name": "Duelo de los 30 - Cuphead Sim",
+  "short_name": "Duelo 30",
+  "description": "Simulación de jefes estilo cartoon de los años 30 con doble salto y 5 jefes.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a1410",
+  "theme_color": "#f4c430",
+  "icons": []
+}
